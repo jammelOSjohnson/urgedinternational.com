@@ -362,7 +362,8 @@ export const PaymentOptionsForm: React.FC<Props> = function PaymentOptionsForm({
         ? import.meta.env.REACT_APP_TRANSACTION_NOTIFICATION_URL !== undefined
           ? import.meta.env.REACT_APP_TRANSACTION_NOTIFICATION_URL
           : ""
-        : import.meta.env.REACT_APP_TRANSACTION_NOTIFICATION_URL_LIVE !== undefined
+        : import.meta.env.REACT_APP_TRANSACTION_NOTIFICATION_URL_LIVE !==
+            undefined
           ? import.meta.env.REACT_APP_TRANSACTION_NOTIFICATION_URL_LIVE
           : "",
     txndatetime: Moment().format("YYYY:MM:DD-HH:mm:ss").toString(),
@@ -872,7 +873,8 @@ export const PaymentOptionsForm: React.FC<Props> = function PaymentOptionsForm({
                               : import.meta.env.REACT_APP_payment_url_LIVE
                           }
                         >
-                          {/* <Grid item xs={5}>
+                          {/* 
+                        <Grid item xs={5}>
                           <input
                             type="hidden"
                             name="authenticateTransaction"
@@ -881,23 +883,18 @@ export const PaymentOptionsForm: React.FC<Props> = function PaymentOptionsForm({
                             }
                             onChange={handleChange3("authenticateTransaction")}
                           />
-                        </Grid> */}
+                        </Grid>
                           <Grid item xs={5}>
                             <input
                               name="transactionNotificationURL"
                               value={payment.transactionNotificationURL}
-                              onChange={handleChange3("transactionNotificationURL")}
+                              onChange={handleChange3(
+                                "transactionNotificationURL",
+                              )}
                               type="hidden"
                             />
                           </Grid>
-                          <Grid item xs={5}>
-                            <input
-                              name="oid"
-                              value={payment.oid}
-                              onChange={handleChange3("oid")}
-                              type="hidden"
-                            />
-                          </Grid>
+                          */}
                           <Grid item xs={5}>
                             <input
                               type="hidden"
@@ -972,6 +969,14 @@ export const PaymentOptionsForm: React.FC<Props> = function PaymentOptionsForm({
                           </Grid>
                           <Grid item xs={5}>
                             <input
+                              name="hashExtended"
+                              value={payment.hashExtended}
+                              onChange={handleChange3("hashExtended")}
+                              type="hidden"
+                            />
+                          </Grid>
+                          <Grid item xs={5}>
+                            <input
                               name="hash_algorithm"
                               value={payment.hash_algorithm}
                               onChange={handleChange3("hash_algorithm")}
@@ -988,9 +993,9 @@ export const PaymentOptionsForm: React.FC<Props> = function PaymentOptionsForm({
                           </Grid>
                           <Grid item xs={5}>
                             <input
-                              name="hashExtended"
-                              value={payment.hashExtended}
-                              onChange={handleChange3("hashExtended")}
+                              name="oid"
+                              value={payment.oid}
+                              onChange={handleChange3("oid")}
                               type="hidden"
                             />
                           </Grid>
@@ -1026,14 +1031,7 @@ export const PaymentOptionsForm: React.FC<Props> = function PaymentOptionsForm({
                               type="hidden"
                             />
                           </Grid>
-                          {/* <Grid item xs={5}>
-                          <input
-                            name="sharedsecret"
-                            value={payment.sharedsecret}
-                            onChange={handleChange3("sharedsecret")}
-                            type="hidden"
-                          />
-                        </Grid> */}
+
                           <Grid item xs={5}>
                             <input
                               name="sname"

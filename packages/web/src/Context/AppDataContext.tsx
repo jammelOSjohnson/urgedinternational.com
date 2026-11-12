@@ -452,6 +452,7 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
         hash_algorithm: paymentReq.hash_algorithm,
         language: paymentReq.language,
         hashExtended: paymentReq.hashExtended,
+        oid: paymentReq.oid,
         paymentMethod: paymentReq.paymentMethod,
         phone: paymentReq.phone,
         responseFailURL: paymentReq.responseFailURL,

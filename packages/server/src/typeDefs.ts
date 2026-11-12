@@ -351,6 +351,7 @@ const typeDefs = /* GraphQL */ `
       hash_algorithm: String
       language: String
       hashExtended: String
+      oid: String
       paymentMethod: String
       phone: String
       responseFailURL: String

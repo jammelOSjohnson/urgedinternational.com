@@ -20,6 +20,7 @@ export const CREATE_HASH_MUTATION = gql`
     $hash_algorithm: String!
     $language: String!
     $hashExtended: String!
+    $oid: String!
     $paymentMethod: String!
     $phone: String!
     $responseFailURL: String!
@@ -50,6 +51,7 @@ export const CREATE_HASH_MUTATION = gql`
       hash_algorithm: $hash_algorithm
       hashExtended: $hashExtended
       language: $language
+      oid: $oid
       paymentMethod: $paymentMethod
       phone: $phone
       responseFailURL: $responseFailURL

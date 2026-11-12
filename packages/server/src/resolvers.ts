@@ -158,6 +158,7 @@ const resolvers = {
         hash_algorithm,
         language,
         hashExtended,
+        oid,
         paymentMethod,
         phone,
         responseFailURL,
@@ -185,6 +186,12 @@ const resolvers = {
       // responseSuccessURL +
       // "|" +
 
+      // FIELDS Backup for old hashing algorithm
+      /*
+      const str =
+       
+        */
+
       const str =
         baddr1 +
         "|" +
@@ -207,6 +214,8 @@ const resolvers = {
         hash_algorithm +
         "|" +
         language +
+        "|" +
+        oid +
         "|" +
         paymentMethod +
         "|" +
@@ -233,13 +242,13 @@ const resolvers = {
         txndatetime +
         "|" +
         txntype;
-      //console.log(str);
+      //console.log("PAYMENT DATASTRING", str);
       // secret or salt to be hashed with
       const secret =
         process.env.NODE_ENV === "development"
           ? process.env.SECRET
           : process.env.SECRET_LIVE;
-      //console.log(secret);
+      console.log("PAYMENT DATASTRING AND SECRET", str + " " + secret);
 
       // create a sha-256 hasher
       if (!sharedsecret || !secret) {
@@ -539,7 +548,10 @@ const resolvers = {
           throw new Error("Rider is not available for assignment");
         }
       } else if (OrderStatus === "Not Assigned") {
-        log.info({ event: "order.no_assignable_rider", orderStatus: OrderStatus });
+        log.info({
+          event: "order.no_assignable_rider",
+          orderStatus: OrderStatus,
+        });
       }
 
       const orderItem = new Order({
