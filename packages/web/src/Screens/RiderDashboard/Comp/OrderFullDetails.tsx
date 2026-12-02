@@ -19,6 +19,7 @@ import { useHistory } from "react-router-dom";
 import clsx from "clsx";
 import moment from "moment";
 import MuiAlert, { AlertProps } from "@mui/lab/Alert";
+import { parseAdditionalInfo } from "../../../utils/parseAdditionalInfo";
 //Import Components
 
 const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
@@ -226,27 +227,9 @@ export const OrderFullDetails: React.FC = () => {
     // console.log(orderIndex);
     // console.log(filteredOrders[orderIndex]);
     // console.log(filteredOrders)
-    var personalInfo = filteredOrders[orderIndex].AdditionalInfo.split(" ");
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    //var email = '';
-    var contactnum = "";
-    var fullname = "";
-
-    //console.log(personalInfo);
-    if (personalInfo !== undefined && personalInfo !== null) {
-      if (personalInfo.length === 4) {
-        fullname = personalInfo[2];
-        //+ " " + personalInfo[3];
-        //email = personalInfo[1];
-        contactnum = personalInfo[0];
-      } else if (personalInfo.length === 3) {
-        fullname = personalInfo[1];
-        //+ " " + personalInfo[2];
-        //email = personalInfo[0];
-      } else {
-        //email = personalInfo[0];
-      }
-    }
+    var { contactnum, fullname } = parseAdditionalInfo(
+      filteredOrders[orderIndex].AdditionalInfo,
+    );
     return (
       <>
         <Container maxWidth="xl" className={classes.main}>

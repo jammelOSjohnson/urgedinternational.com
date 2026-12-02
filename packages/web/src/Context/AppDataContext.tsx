@@ -59,7 +59,10 @@ import {
   CREATE_PENDING_CHECKOUT,
   FETCH_PAY_SETTINGS,
 } from "../GraphQL/Mutations";
-import { GET_ORDERS_BY_RESTAURANTID, GET_ORDER_BY_BILLING_INFO } from "../GraphQL/Queries";
+import {
+  GET_ORDERS_BY_RESTAURANTID,
+  GET_ORDER_BY_BILLING_INFO,
+} from "../GraphQL/Queries";
 import { useMutation, useLazyQuery, useApolloClient } from "@apollo/client";
 import sendEmail from "../email.js";
 import moment from "moment-timezone";
@@ -1772,7 +1775,7 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
           deliveryAddress: state.Street + "," + state.Town + ",Clarendon",
           paymentMethod: state.PaymentMethod,
           additionalInfo:
-            state.ContactNum +
+            String(state.ContactNum ?? "").replace(/\s+/g, "") +
             " " +
             payload.userInfo.email +
             " " +
@@ -1902,9 +1905,7 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     try {
       RiderRes = ridersList.filter(
         (item) =>
-          item != null &&
-          item.isAvailable === true &&
-          item.disabled === false,
+          item != null && item.isAvailable === true && item.disabled === false,
       );
     } catch (e) {
       console.log(e);
@@ -1925,7 +1926,7 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
       DeliveryAddress: state.Street + "," + state.Town + ",Clarendon",
       PaymentMethod: state.PaymentMethod,
       AdditionalInfo:
-        state.ContactNum +
+        String(state.ContactNum ?? "").replace(/\s+/g, "") +
         " " +
         payload.userInfo.email +
         " " +

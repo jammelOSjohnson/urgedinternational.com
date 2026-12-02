@@ -25,6 +25,7 @@ import { useHistory } from "react-router-dom";
 import clsx from "clsx";
 import moment from "moment";
 import MuiAlert, { AlertProps } from "@mui/lab/Alert";
+import { parseAdditionalInfo } from "../../../utils/parseAdditionalInfo";
 //Import Components
 
 // interface Props {
@@ -300,26 +301,9 @@ export const OrderFullDetails: React.FC = () => {
     const estTime = moment
       .tz(now, "America/Jamaica")
       .format("YYYY-MM-DD h:mm a");
-    var personalInfo = orders[orderIndex].AdditionalInfo.split(" ");
-    var email = "";
-    var contactnum = "";
-    var fullname = "";
-
-    //console.log(orders[orderIndex]);
-
-    ////console.log(personalInfo);
-    if (personalInfo !== undefined && personalInfo !== null) {
-      if (personalInfo.length === 4) {
-        fullname = personalInfo[2] + " " + personalInfo[3];
-        email = personalInfo[1];
-        contactnum = personalInfo[0];
-      } else if (personalInfo.length === 3) {
-        fullname = personalInfo[1] + " " + personalInfo[2];
-        email = personalInfo[0];
-      } else {
-        email = personalInfo[0];
-      }
-    }
+    var { email, contactnum, fullname } = parseAdditionalInfo(
+      orders[orderIndex].AdditionalInfo,
+    );
 
     //console.log(orders[orderIndex])
     return (
