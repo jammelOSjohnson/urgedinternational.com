@@ -1,7 +1,7 @@
 import { useAppData } from "../../Context/AppDataContext";
 import { Container, Theme } from "@mui/material";
 import { makeStyles, createStyles } from "@mui/styles";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import moment from "moment";
 import jsPDF from "jspdf";
 import { useHistory } from "react-router-dom";
@@ -54,6 +54,7 @@ export const OrderCompleted: React.FC = function OrderCompleted() {
   var { receiptDetails, userInfo, sendOrderCompletedEmail } = value;
   // console.log(receiptDetails);
   const [estTime, setEstTime] = useState("");
+  const emailSentForOrderId = useRef<string | null>(null);
   var history = useHistory();
 
   const generatePDF = async () => {
@@ -86,26 +87,30 @@ export const OrderCompleted: React.FC = function OrderCompleted() {
 
   useEffect(() => {
     try {
-      // console.log("here", receiptDetails);
-      if (
-        estTime === "" &&
-        receiptDetails !== null &&
-        receiptDetails !== undefined
-      ) {
+      if (receiptDetails !== null && receiptDetails !== undefined) {
         const now = new Date(parseInt(receiptDetails.OrderDate, 10));
         const tempEstTime = moment
           .tz(now, "America/Jamaica")
           .format("DD-MM-YYYY H:mma");
         setEstTime(tempEstTime);
       }
-      if (receiptDetails !== null && receiptDetails !== undefined) {
-        // console.log("here");
-        generatePDF();
-      }
     } catch (err) {
       // console.log(err);
     }
-  }, [receiptDetails, estTime]);
+  }, [receiptDetails]);
+
+  useEffect(() => {
+    try {
+      if (receiptDetails == null || receiptDetails === undefined) return;
+      const orderId = receiptDetails._id;
+      if (!orderId || emailSentForOrderId.current === orderId) return;
+      emailSentForOrderId.current = orderId;
+      generatePDF();
+    } catch (err) {
+      // console.log(err);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [receiptDetails]);
 
   if (
     (receiptDetails === null || receiptDetails === undefined) &&

@@ -1,4 +1,4 @@
-const CACHE_NAME = "version-2.0.27";
+const CACHE_NAME = "version-2.0.28";
 const urlsToCache = ["offline.html"];
 
 const self = this;
