@@ -87,6 +87,7 @@ export const JobAppForm: React.FC = function JobAppForm() {
     selectedOptionTR: "",
   });
   var [error, setError] = useState("");
+  var [loading, setLoading] = useState(false);
   var [success, setSuccess] = useState("");
 
   const handleChange =
@@ -122,6 +123,7 @@ export const JobAppForm: React.FC = function JobAppForm() {
 
   var handleSubmit = async function handleSubmit(event) {
     event.preventDefault();
+    if (loading) return;
     try {
       setSuccess("");
       setError("");
@@ -132,36 +134,41 @@ export const JobAppForm: React.FC = function JobAppForm() {
         values.position === ""
       ) {
         setError("Please complete every field on the form");
-      } else {
-        await JoinUs(values).then(function (res) {
-          if (res) {
-            setSuccess("Thank you for applying.");
-            setTimeout(() => {
-              setSuccess("");
-              setValues({
-                firstname: "",
-                lastname: "",
-                email: "",
-                position: "RIDER",
-                contact: "",
-                address: "",
-                ownDLicence: false,
-                ownLLicense: false,
-                ownSmartPhone: false,
-                ownTransportation: false,
-                selectedOptionDL: "",
-                selectedOptionLL: "",
-                selectedOptionSM: "",
-                selectedOptionTR: "",
-              });
-            }, 5000);
-          } else {
-            setError("Unable to send emaila at this time.");
-          }
-        });
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await JoinUs(values);
+        if (res) {
+          setSuccess("Thank you for applying.");
+          setTimeout(() => {
+            setSuccess("");
+            setValues({
+              firstname: "",
+              lastname: "",
+              email: "",
+              position: "RIDER",
+              contact: "",
+              address: "",
+              ownDLicence: false,
+              ownLLicense: false,
+              ownSmartPhone: false,
+              ownTransportation: false,
+              selectedOptionDL: "",
+              selectedOptionLL: "",
+              selectedOptionSM: "",
+              selectedOptionTR: "",
+            });
+          }, 5000);
+        } else {
+          setError("Unable to send emaila at this time.");
+        }
+      } finally {
+        setLoading(false);
       }
     } catch {
       setError("Unable to send emaila at this time.");
+      setLoading(false);
     }
   };
 
@@ -390,8 +397,13 @@ export const JobAppForm: React.FC = function JobAppForm() {
             {success}
           </Alert>
         )}
-        <Button variant="contained" color="primary" type="submit">
-          Get Started
+        <Button
+          variant="contained"
+          color="primary"
+          type="submit"
+          disabled={loading}
+        >
+          {loading ? "Sending..." : "Get Started"}
         </Button>
         &nbsp;&nbsp;
         <Button variant="contained" color="secondary" type="button">

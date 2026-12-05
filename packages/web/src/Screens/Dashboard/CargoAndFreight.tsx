@@ -238,6 +238,7 @@ export const CargoAndFreight: React.FC = function CargoAndFreight() {
 
   var [error, setError] = useState("");
   var [success, setSuccess] = useState("");
+  var [loading, setLoading] = useState(false);
   const [open1, setOpen1] = React.useState(false);
   const [open2, setOpen2] = React.useState(false);
   const [open3, setOpen3] = React.useState(false);
@@ -378,6 +379,7 @@ export const CargoAndFreight: React.FC = function CargoAndFreight() {
 
   var handleSubmit = async function handleSubmit(event) {
     event.preventDefault();
+    if (loading) return;
     let data = "";
 
     if (state.trackingNum2.length < 5) {
@@ -397,6 +399,7 @@ export const CargoAndFreight: React.FC = function CargoAndFreight() {
             state.content.type === "image/svg+xml" ||
             state.content.type === "image/jpeg"
           ) {
+            setLoading(true);
             await getBase64(state.content, async function (result) {
               data = result;
               console.log("data is: ");
@@ -465,9 +468,13 @@ export const CargoAndFreight: React.FC = function CargoAndFreight() {
                   })
                   .catch(function (err) {
                     //console.log(err);
+                  })
+                  .finally(function () {
+                    setLoading(false);
                   });
               } catch {
                 setError("Unable to create Pre Alert at this time.");
+                setLoading(false);
                 // var createPreAlertBtn = document.getElementById("create_prealert_btn") as HTMLButtonElement;
                 // if(createPreAlertBtn !== null){
                 //     if(createPreAlertBtn.disabled === true){
@@ -987,8 +994,9 @@ export const CargoAndFreight: React.FC = function CargoAndFreight() {
                                   className={classes.trackBtn}
                                   id="create_prealert_btn"
                                   type="submit"
+                                  disabled={loading}
                                 >
-                                  Create
+                                  {loading ? "Creating..." : "Create"}
                                 </Button>
                               </form>
                             </CardContent>

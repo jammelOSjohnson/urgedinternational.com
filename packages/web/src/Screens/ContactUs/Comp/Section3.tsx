@@ -117,6 +117,7 @@ export const Section3: React.FC = function Section3() {
 
   var [error, setError] = useState("");
   var [success, setSuccess] = useState("");
+  var [loading, setLoading] = useState(false);
 
   const handleChange =
     (prop: keyof State) => (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -129,54 +130,68 @@ export const Section3: React.FC = function Section3() {
 
   var handleSubmit = async function handleSubmit(event) {
     event.preventDefault();
+    if (loading) return;
     //prevents default form refresh
     ////console.log("I am inside fuction");
     try {
       setSuccess("");
       setError("");
-      values.firstname === ""
-        ? setError("Please enter your First Name")
-        : values.lastname === ""
-          ? setError("Please enter your Last Name")
-          : values.email === "" ||
-              !/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/.test(
-                values.email,
-              )
-            ? setError("Please enter a valid Email")
-            : values.subject === ""
-              ? setError("Please enter a valid Subject")
-              : values.message === ""
-                ? setError("Please enter a valid Message")
-                : await sendContactUsEmail(
-                    values.firstname + " " + values.lastname,
-                    values.email,
-                    values.subject,
-                    values.message,
-                  ).then(async function (res1) {
-                    if (res1 != null) {
-                      ////console.log("About to navigate to dashboard.");
-                      ////console.log(userRolef);
-                      setSuccess("Thank you, we will respond shortly.");
-                      setValues({
-                        ...values,
-                        firstname: "",
-                        lastname: "",
-                        email: "",
-                        subject: "",
-                        message: "",
-                        checkedB: false,
-                      });
-                      setTimeout(() => {
-                        setSuccess("");
-                      }, 6000);
-                    } else {
-                      setError(
-                        "Unable to send message at this time. Please try again later.",
-                      );
-                    }
-                  });
+      if (values.firstname === "") {
+        setError("Please enter your First Name");
+        return;
+      }
+      if (values.lastname === "") {
+        setError("Please enter your Last Name");
+        return;
+      }
+      if (
+        values.email === "" ||
+        !/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/.test(values.email)
+      ) {
+        setError("Please enter a valid Email");
+        return;
+      }
+      if (values.subject === "") {
+        setError("Please enter a valid Subject");
+        return;
+      }
+      if (values.message === "") {
+        setError("Please enter a valid Message");
+        return;
+      }
+      setLoading(true);
+      try {
+        const res1 = await sendContactUsEmail(
+          values.firstname + " " + values.lastname,
+          values.email,
+          values.subject,
+          values.message,
+        );
+        if (res1 != null) {
+          setSuccess("Thank you, we will respond shortly.");
+          setValues({
+            ...values,
+            firstname: "",
+            lastname: "",
+            email: "",
+            subject: "",
+            message: "",
+            checkedB: false,
+          });
+          setTimeout(() => {
+            setSuccess("");
+          }, 6000);
+        } else {
+          setError(
+            "Unable to send message at this time. Please try again later.",
+          );
+        }
+      } finally {
+        setLoading(false);
+      }
     } catch {
       setError("Unable to send message at this time. Please try again later.");
+      setLoading(false);
     }
   };
 
@@ -320,9 +335,9 @@ export const Section3: React.FC = function Section3() {
                   type="button"
                   onClick={handleSubmit}
                   className={classes.btn}
-                  disabled={!values.checkedB}
+                  disabled={!values.checkedB || loading}
                 >
-                  Send message
+                  {loading ? "Sending..." : "Send message"}
                 </Button>
               </form>
             </Grid>

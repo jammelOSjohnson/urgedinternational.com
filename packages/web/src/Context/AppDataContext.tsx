@@ -64,10 +64,24 @@ import {
   GET_ORDER_BY_BILLING_INFO,
 } from "../GraphQL/Queries";
 import { useMutation, useLazyQuery, useApolloClient } from "@apollo/client";
-import sendEmail from "../email.js";
+import { sendEmailOnce } from "../email.js";
 import moment from "moment-timezone";
 
 //import serverPI from '../Apis/serverPI';
+
+/** Prevents concurrent signup provision (auth listener + Register) for the same uid. */
+const provisioningUids = new Set<string>();
+
+const FORM_EMAIL_TTL_MS = 30 * 1000;
+const TRANSACTIONAL_EMAIL_TTL_MS = 10 * 60 * 1000;
+
+const NOTIFIABLE_ORDER_STATUSES = new Set([
+  "Cancelled",
+  "Ordered",
+  "Picked Up",
+  "In Transit",
+  "Delivered",
+]);
 
 const defaultState = undefined;
 export type Action = "get_address";
@@ -796,159 +810,168 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     // console.log("the currentState is: ");
     // console.log(currentState);
     // console.log("fetching user");
+    if (!uid || provisioningUids.has(uid)) {
+      return false;
+    }
+    provisioningUids.add(uid);
+    try {
+      return await getUser({ variables: { Id: uid } })
+        .then(async function (response) {
+          console.log("Checking user result");
+          console.log("user exist");
+          console.log(response);
+          // console.log("what is inside payload");
+          // console.log(payload);
+          // Convert to City object
+          var user = response.data.getUser;
 
-    await getUser({ variables: { Id: uid } })
-      .then(async function (response) {
-        console.log("Checking user result");
-        console.log("user exist");
-        console.log(response);
-        // console.log("what is inside payload");
-        // console.log(payload);
-        // Convert to City object
-        var user = response.data.getUser;
+          if (user !== null) {
+            payload.userInfo._id = user._id;
+            payload.userInfo.contactNumber = user.ContactNumber;
+            payload.userInfo.email = user.Email;
+            payload.userInfo.fullName = user.FirstName;
+            payload.loggedIn = true;
+            payload.userInfo.addressLine1 =
+              user.AddressLine1 !== null && user.AddressLine1 !== undefined
+                ? user.AddressLine1
+                : "";
+            payload.userInfo.addressLine2 =
+              user.AddressLine2 !== null && user.AddressLine2 !== undefined
+                ? user.AddressLine2
+                : "";
+            payload.userInfo.city =
+              user.City !== null && user.City !== undefined ? user.City : "";
+            var userRoleResf = undefined;
+            return await userHasRole(uid, payload, undefined).then(
+              function (userRoleRes) {
+                // console.log("Final user ref after fetch role is: ");
+                // console.log(userRoleRes);
+                userRoleResf = userRoleRes;
+                //Send Welcome Email
+                dispatch({
+                  type: "fetch_userinfo",
+                  payload: userRoleResf,
+                });
+                return true;
+              },
+            );
+          } else {
+            // console.log("No such user!");
+            // console.log("creating new user");
+            // console.log("contact number is: " + currentState.contact);
+            var user2 = {
+              _id: "",
+              Id: uid,
+              FirstName:
+                payload.userInfo.fullName !== null
+                  ? payload.userInfo.fullName.toLowerCase()
+                  : "",
+              LastName:
+                payload.userInfo.fullName !== null
+                  ? payload.userInfo.fullName.toLowerCase()
+                  : "",
+              Email:
+                payload.userInfo.email !== null ? payload.userInfo.email : "",
+              AddressLine1: "",
+              AddressLine2: "",
+              City: "",
+              ContactNumber: "",
+            };
+            //verified: false,
+            //verifiedemailsent: false,
+            //postalCode: "",
+            //stateOrparish: ""
 
-        if (user !== null) {
-          payload.userInfo._id = user._id;
-          payload.userInfo.contactNumber = user.ContactNumber;
-          payload.userInfo.email = user.Email;
-          payload.userInfo.fullName = user.FirstName;
-          payload.loggedIn = true;
-          payload.userInfo.addressLine1 =
-            user.AddressLine1 !== null && user.AddressLine1 !== undefined
-              ? user.AddressLine1
-              : "";
-          payload.userInfo.addressLine2 =
-            user.AddressLine2 !== null && user.AddressLine2 !== undefined
-              ? user.AddressLine2
-              : "";
-          payload.userInfo.city =
-            user.City !== null && user.City !== undefined ? user.City : "";
-          var userRoleResf = undefined;
-          return await userHasRole(uid, payload, undefined).then(
-            function (userRoleRes) {
-              // console.log("Final user ref after fetch role is: ");
-              // console.log(userRoleRes);
-              userRoleResf = userRoleRes;
-              //Send Welcome Email
-              dispatch({
-                type: "fetch_userinfo",
-                payload: userRoleResf,
-              });
-              return true;
-            },
-          );
-        } else {
-          // console.log("No such user!");
-          // console.log("creating new user");
-          // console.log("contact number is: " + currentState.contact);
-          var user2 = {
-            _id: "",
-            Id: uid,
-            FirstName:
-              payload.userInfo.fullName !== null
-                ? payload.userInfo.fullName.toLowerCase()
-                : "",
-            LastName:
-              payload.userInfo.fullName !== null
-                ? payload.userInfo.fullName.toLowerCase()
-                : "",
-            Email:
-              payload.userInfo.email !== null ? payload.userInfo.email : "",
-            AddressLine1: "",
-            AddressLine2: "",
-            City: "",
-            ContactNumber: "",
-          };
-          //verified: false,
-          //verifiedemailsent: false,
-          //postalCode: "",
-          //stateOrparish: ""
+            createUser({ variables: { ...user2 } })
+              .then(async function (response2) {
+                if (response2.data.createUser !== null) {
+                  // console.log("User info  successfully written!");
+                  // console.log(response2.data);
+                  user2._id = response2.data.createUser._id;
+                  payload.userInfo._id = user2._id;
+                  payload.userInfo.contactNumber = user2.ContactNumber;
+                  payload.userInfo.email = user2.Email;
+                  payload.userInfo.fullName = user2.FirstName;
+                  payload.loggedIn = true;
+                  payload.userInfo.addressLine1 =
+                    user2.AddressLine1 !== null &&
+                    user2.AddressLine1 !== undefined
+                      ? user2.AddressLine1
+                      : "";
+                  payload.userInfo.addressLine2 =
+                    user2.AddressLine2 !== null &&
+                    user2.AddressLine2 !== undefined
+                      ? user2.AddressLine2
+                      : "";
+                  payload.userInfo.city =
+                    user2.City !== null && user2.City !== undefined
+                      ? user2.City
+                      : "";
 
-          createUser({ variables: { ...user2 } })
-            .then(async function (response2) {
-              if (response2.data.createUser !== null) {
-                // console.log("User info  successfully written!");
-                // console.log(response2.data);
-                user2._id = response2.data.createUser._id;
-                payload.userInfo._id = user2._id;
-                payload.userInfo.contactNumber = user2.ContactNumber;
-                payload.userInfo.email = user2.Email;
-                payload.userInfo.fullName = user2.FirstName;
-                payload.loggedIn = true;
-                payload.userInfo.addressLine1 =
-                  user2.AddressLine1 !== null &&
-                  user2.AddressLine1 !== undefined
-                    ? user2.AddressLine1
-                    : "";
-                payload.userInfo.addressLine2 =
-                  user2.AddressLine2 !== null &&
-                  user2.AddressLine2 !== undefined
-                    ? user2.AddressLine2
-                    : "";
-                payload.userInfo.city =
-                  user2.City !== null && user2.City !== undefined
-                    ? user2.City
-                    : "";
+                  var userRoleResf = undefined;
+                  return await userHasRole(uid, payload, undefined).then(
+                    function (userRoleRes) {
+                      // console.log("Final user ref after fetch role is: ");
+                      // console.log(userRoleRes);
+                      userRoleResf = userRoleRes;
+                      //Send Welcome Email
+                      var RequestParams = {
+                        from_name: payload.userInfo.fullName,
+                        user_email: payload.userInfo.email,
+                      };
 
-                var userRoleResf = undefined;
-                return await userHasRole(uid, payload, undefined).then(
-                  function (userRoleRes) {
-                    // console.log("Final user ref after fetch role is: ");
-                    // console.log(userRoleRes);
-                    userRoleResf = userRoleRes;
-                    //Send Welcome Email
-                    var RequestParams = {
-                      from_name: payload.userInfo.fullName,
-                      user_email: payload.userInfo.email,
-                    };
-
-                    return sendEmail(
-                      emailServiceId,
-                      emailNewCustomerTemplate,
-                      RequestParams,
-                      emailUserId,
-                    )
-                      .then(function (res) {
-                        if (res === true) {
+                      return sendEmailOnce(
+                        `welcome:${payload.userInfo.email}`,
+                        emailServiceId,
+                        emailNewCustomerTemplate,
+                        RequestParams,
+                        emailUserId,
+                        TRANSACTIONAL_EMAIL_TTL_MS,
+                      )
+                        .then(function (res) {
+                          if (res === true) {
+                            dispatch({
+                              type: "fetch_userinfo",
+                              payload: userRoleResf,
+                            });
+                            return true;
+                          } else {
+                            console.log("email failed");
+                            dispatch({
+                              type: "fetch_userinfo",
+                              payload: userRoleResf,
+                            });
+                            return true;
+                          }
+                        })
+                        .catch((err) => {
+                          console.log(err);
                           dispatch({
                             type: "fetch_userinfo",
                             payload: userRoleResf,
                           });
                           return true;
-                        } else {
-                          console.log("email failed");
-                          dispatch({
-                            type: "fetch_userinfo",
-                            payload: userRoleResf,
-                          });
-                          return true;
-                        }
-                      })
-                      .catch((err) => {
-                        console.log(err);
-                        dispatch({
-                          type: "fetch_userinfo",
-                          payload: userRoleResf,
                         });
-                        return true;
-                      });
-                  },
-                );
-              }
-            })
-            .catch(function (error) {
-              console.error("Error writing user info: ", error);
-              return false;
-            });
+                    },
+                  );
+                }
+              })
+              .catch(function (error) {
+                console.error("Error writing user info: ", error);
+                return false;
+              });
 
-          return payload;
-        }
-      })
-      .catch(function (err) {
-        // console.log(err);
-      });
-    // console.log("user ref b4 fetch role is: ");
-    // console.log(userRef);
+            return payload;
+          }
+        })
+        .catch(function (err) {
+          // console.log(err);
+        });
+      // console.log("user ref b4 fetch role is: ");
+      // console.log(userRef);
+    } finally {
+      provisioningUids.delete(uid);
+    }
   };
 
   var restaurantSignUp = async function restaurantSignUp(
@@ -1280,185 +1303,200 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     // console.log("User id is: ");
     // console.log(uid);
     // console.log("fetching user");
+    if (!uid || provisioningUids.has(uid)) {
+      return false;
+    }
+    provisioningUids.add(uid);
+    try {
+      let userFetch = await getUser({ variables: { Id: uid } })
+        .then(async function (response) {
+          //console.log("Checking user result for fetch user info");
 
-    let userFetch = await getUser({ variables: { Id: uid } })
-      .then(async function (response) {
-        //console.log("Checking user result for fetch user info");
+          //console.log("what is inside payload for fetch user info");
+          //console.log(payloadf);
 
-        //console.log("what is inside payload for fetch user info");
-        //console.log(payloadf);
-
-        var user = response.data.getUser;
-        // console.log(user);
-        // console.log("firstname is:");
-        //console.log(user.FirstName);
-        return user;
-      })
-      .catch(function (err) {
-        //console.log(err);
-        return null;
-      });
-
-    let afterUserHasRole = false;
-    if (userFetch !== null) {
-      // console.log("user exist");
-      // console.log(userFetch);
-      payloadf.userInfo._id = userFetch._id;
-      payloadf.userInfo.contactNumber =
-        userFetch.ContactNumber !== null &&
-        userFetch.ContactNumber !== undefined
-          ? userFetch.ContactNumber
-          : "";
-      payloadf.userInfo.email =
-        userFetch.Email !== null && userFetch.Email !== undefined
-          ? userFetch.Email
-          : "";
-      payloadf.userInfo.fullName =
-        userFetch.FirstName !== null && userFetch.FirstName !== undefined
-          ? userFetch.FirstName
-          : "";
-      payloadf.userInfo._id =
-        userFetch._id !== null &&
-        userFetch._id !== undefined &&
-        userFetch._id !== ""
-          ? userFetch._id
-          : "";
-      payloadf.loggedIn = true;
-      payloadf.userInfo.addressLine1 =
-        userFetch.AddressLine1 !== null && userFetch.AddressLine1 !== undefined
-          ? userFetch.AddressLine1
-          : "";
-      payloadf.userInfo.addressLine2 =
-        userFetch.AddressLine2 !== null && userFetch.AddressLine2 !== undefined
-          ? userFetch.AddressLine2
-          : "";
-      payloadf.userInfo.city =
-        userFetch.City !== null && userFetch.City !== undefined
-          ? userFetch.City
-          : "";
-
-      //var userRoleResf = undefined;
-      afterUserHasRole = await userHasRole(uid, payloadf, undefined).then(
-        function (userRoleRes) {
-          // console.log("Final user ref is: ");
-          // console.log(userRoleRes);
-          dispatch({
-            type: "fetch_userinfo",
-            payload: userRoleRes,
-          });
-          return true;
-        },
-      );
-
-      //console.log("after user has role")
-      return afterUserHasRole;
-    } else {
-      // console.log("No such user!")
-      // console.log(userFetch);
-      // console.log("creating new user");
-      var user2 = {
-        Id: uid,
-        FirstName:
-          payloadf.userInfo.fullName !== null
-            ? payloadf.userInfo.fullName.toLowerCase()
-            : "",
-        LastName:
-          payloadf.userInfo.fullName !== null
-            ? payloadf.userInfo.fullName.toLowerCase()
-            : "",
-        Email:
-          payloadf.currentUser.email !== null ? payloadf.currentUser.email : "",
-        AddressLine1: "",
-        AddressLine2: "",
-        City: "",
-        ContactNumber: "",
-      };
-      let afterCreateUser = await createUser({ variables: { ...user2 } })
-        .then(async function (response2) {
-          if (response2.data.createUser !== null) {
-            // console.log("User info  successfully written!");
-            // console.log(response2.data);
-            var getUserResult = response2.data.createUser;
-            payloadf.userInfo.contactNumber = user2.ContactNumber;
-            payloadf.userInfo.email = user2.Email;
-            payloadf.userInfo.fullName = user2.FirstName;
-            payloadf.loggedIn = true;
-            payloadf.userInfo.addressLine1 =
-              user2.AddressLine1 !== null && user2.AddressLine1 !== undefined
-                ? user2.AddressLine1
-                : "";
-            payloadf.userInfo.addressLine2 =
-              user2.AddressLine2 !== null && user2.AddressLine2 !== undefined
-                ? user2.AddressLine2
-                : "";
-            payloadf.userInfo.city =
-              user2.City !== null && user2.City !== undefined ? user2.City : "";
-            payloadf.userInfo._id =
-              getUserResult._id !== null &&
-              getUserResult._id !== undefined &&
-              getUserResult._id !== ""
-                ? getUserResult._id
-                : "";
-          }
-
-          return payloadf;
-        })
-        .catch(function (error) {
-          //console.error("Error writing user info: ", error);
-          return false;
-        });
-
-      //console.log("afterCreateUser:", afterCreateUser);
-      let afterUserHasRole = await userHasRole(uid, payloadf, undefined)
-        .then(async function (userRoleRes) {
-          // console.log("Final user ref is: ");
-          // console.log(userRoleRes);
-          return userRoleRes;
+          var user = response.data.getUser;
+          // console.log(user);
+          // console.log("firstname is:");
+          //console.log(user.FirstName);
+          return user;
         })
         .catch(function (err) {
-          //console.error("Error with user Role: ", err);
-          return false;
+          //console.log(err);
+          return null;
         });
-      //console.log("after user has role", afterUserHasRole);
 
-      var RequestParams = {
-        from_name: payloadf.userInfo.fullName,
-        user_email: payloadf.userInfo.email,
-      };
+      let afterUserHasRole = false;
+      if (userFetch !== null) {
+        // console.log("user exist");
+        // console.log(userFetch);
+        payloadf.userInfo._id = userFetch._id;
+        payloadf.userInfo.contactNumber =
+          userFetch.ContactNumber !== null &&
+          userFetch.ContactNumber !== undefined
+            ? userFetch.ContactNumber
+            : "";
+        payloadf.userInfo.email =
+          userFetch.Email !== null && userFetch.Email !== undefined
+            ? userFetch.Email
+            : "";
+        payloadf.userInfo.fullName =
+          userFetch.FirstName !== null && userFetch.FirstName !== undefined
+            ? userFetch.FirstName
+            : "";
+        payloadf.userInfo._id =
+          userFetch._id !== null &&
+          userFetch._id !== undefined &&
+          userFetch._id !== ""
+            ? userFetch._id
+            : "";
+        payloadf.loggedIn = true;
+        payloadf.userInfo.addressLine1 =
+          userFetch.AddressLine1 !== null &&
+          userFetch.AddressLine1 !== undefined
+            ? userFetch.AddressLine1
+            : "";
+        payloadf.userInfo.addressLine2 =
+          userFetch.AddressLine2 !== null &&
+          userFetch.AddressLine2 !== undefined
+            ? userFetch.AddressLine2
+            : "";
+        payloadf.userInfo.city =
+          userFetch.City !== null && userFetch.City !== undefined
+            ? userFetch.City
+            : "";
 
-      let afterSendMail = await sendEmail(
-        emailServiceId,
-        emailNewCustomerTemplate,
-        RequestParams,
-        emailUserId,
-      )
-        .then(function (res) {
-          if (res === true) {
+        //var userRoleResf = undefined;
+        afterUserHasRole = await userHasRole(uid, payloadf, undefined).then(
+          function (userRoleRes) {
+            // console.log("Final user ref is: ");
+            // console.log(userRoleRes);
             dispatch({
               type: "fetch_userinfo",
-              payload: afterUserHasRole,
+              payload: userRoleRes,
             });
             return true;
-          } else {
-            console.log("email failed");
-            dispatch({
-              type: "fetch_userinfo",
-              payload: afterUserHasRole,
-            });
-            return true;
-          }
-        })
-        .catch((err) => {
-          console.log(err);
-          dispatch({
-            type: "fetch_userinfo",
-            payload: afterUserHasRole,
+          },
+        );
+
+        //console.log("after user has role")
+        return afterUserHasRole;
+      } else {
+        // console.log("No such user!")
+        // console.log(userFetch);
+        // console.log("creating new user");
+        var user2 = {
+          Id: uid,
+          FirstName:
+            payloadf.userInfo.fullName !== null
+              ? payloadf.userInfo.fullName.toLowerCase()
+              : "",
+          LastName:
+            payloadf.userInfo.fullName !== null
+              ? payloadf.userInfo.fullName.toLowerCase()
+              : "",
+          Email:
+            payloadf.currentUser.email !== null
+              ? payloadf.currentUser.email
+              : "",
+          AddressLine1: "",
+          AddressLine2: "",
+          City: "",
+          ContactNumber: "",
+        };
+        let afterCreateUser = await createUser({ variables: { ...user2 } })
+          .then(async function (response2) {
+            if (response2.data.createUser !== null) {
+              // console.log("User info  successfully written!");
+              // console.log(response2.data);
+              var getUserResult = response2.data.createUser;
+              payloadf.userInfo.contactNumber = user2.ContactNumber;
+              payloadf.userInfo.email = user2.Email;
+              payloadf.userInfo.fullName = user2.FirstName;
+              payloadf.loggedIn = true;
+              payloadf.userInfo.addressLine1 =
+                user2.AddressLine1 !== null && user2.AddressLine1 !== undefined
+                  ? user2.AddressLine1
+                  : "";
+              payloadf.userInfo.addressLine2 =
+                user2.AddressLine2 !== null && user2.AddressLine2 !== undefined
+                  ? user2.AddressLine2
+                  : "";
+              payloadf.userInfo.city =
+                user2.City !== null && user2.City !== undefined
+                  ? user2.City
+                  : "";
+              payloadf.userInfo._id =
+                getUserResult._id !== null &&
+                getUserResult._id !== undefined &&
+                getUserResult._id !== ""
+                  ? getUserResult._id
+                  : "";
+            }
+
+            return payloadf;
+          })
+          .catch(function (error) {
+            //console.error("Error writing user info: ", error);
+            return false;
           });
-          return true;
-        });
 
-      //console.log("afterSendMail:", afterSendMail)
-      return afterSendMail;
+        //console.log("afterCreateUser:", afterCreateUser);
+        let afterUserHasRole = await userHasRole(uid, payloadf, undefined)
+          .then(async function (userRoleRes) {
+            // console.log("Final user ref is: ");
+            // console.log(userRoleRes);
+            return userRoleRes;
+          })
+          .catch(function (err) {
+            //console.error("Error with user Role: ", err);
+            return false;
+          });
+        //console.log("after user has role", afterUserHasRole);
+
+        var RequestParams = {
+          from_name: payloadf.userInfo.fullName,
+          user_email: payloadf.userInfo.email,
+        };
+
+        let afterSendMail = await sendEmailOnce(
+          `welcome:${payloadf.userInfo.email}`,
+          emailServiceId,
+          emailNewCustomerTemplate,
+          RequestParams,
+          emailUserId,
+          TRANSACTIONAL_EMAIL_TTL_MS,
+        )
+          .then(function (res) {
+            if (res === true) {
+              dispatch({
+                type: "fetch_userinfo",
+                payload: afterUserHasRole,
+              });
+              return true;
+            } else {
+              console.log("email failed");
+              dispatch({
+                type: "fetch_userinfo",
+                payload: afterUserHasRole,
+              });
+              return true;
+            }
+          })
+          .catch((err) => {
+            console.log(err);
+            dispatch({
+              type: "fetch_userinfo",
+              payload: afterUserHasRole,
+            });
+            return true;
+          });
+
+        //console.log("afterSendMail:", afterSendMail)
+        return afterSendMail;
+      }
+    } finally {
+      provisioningUids.delete(uid);
     }
   };
 
@@ -2104,10 +2142,16 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
               order_id: order._id,
             };
 
-            return await sendNewOrderStatusEmail(formVals).then(async (res) => {
-              await fetchOrdersForRider(payload);
-              return true;
-            });
+            if (NOTIFIABLE_ORDER_STATUSES.has(order.OrderStatus)) {
+              return await sendNewOrderStatusEmail(formVals).then(
+                async (res) => {
+                  await fetchOrdersForRider(payload);
+                  return true;
+                },
+              );
+            }
+            await fetchOrdersForRider(payload);
+            return true;
           }
         },
       );
@@ -2340,11 +2384,13 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     // ////console.log("What is in this package b4 emails sent");
     // ////console.log(RequestParams);
 
-    var fianlRes = await sendEmail(
+    var fianlRes = await sendEmailOnce(
+      `job:${formVals.user_email}:${formVals.user_name}`,
       emailServiceId,
       emailNewJobAppTemplate,
       RequestParams,
       emailUserId,
+      FORM_EMAIL_TTL_MS,
     )
       .then(function (res) {
         if (res) {
@@ -2550,11 +2596,13 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     ////console.log("What is in this package b4 emails sent");
     ////console.log(RequestParams);
 
-    var fianlRes = await sendEmail(
+    var fianlRes = await sendEmailOnce(
+      `order-receipt:${formVals.order_number}`,
       emailServiceId,
       emailNewInvoiceUploadTemplate,
       RequestParams,
       emailUserId,
+      TRANSACTIONAL_EMAIL_TTL_MS,
     )
       .then(function (res) {
         if (res) {
@@ -2596,11 +2644,13 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     // ////console.log("What is in this package b4 emails sent");
     // ////console.log(RequestParams);
 
-    var fianlRes = await sendEmail(
+    var fianlRes = await sendEmailOnce(
+      `contact:${user_email}:${subject}`,
       emailServiceId,
       emailContactUsTemplate,
       RequestParams,
       emailUserId,
+      FORM_EMAIL_TTL_MS,
     )
       .then(function (res) {
         if (res) {
@@ -2649,11 +2699,13 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     // ////console.log("What is in this package b4 emails sent");
     // ////console.log(RequestParams);
 
-    var fianlRes = await sendEmail(
+    var fianlRes = await sendEmailOnce(
+      `merchant:${businessemail}:${businessname}`,
       emailServiceId,
       emailNewMerchantAppTemplate,
       RequestParams,
       emailUserId,
+      FORM_EMAIL_TTL_MS,
     )
       .then(function (res) {
         if (res) {
@@ -2710,6 +2762,9 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
       default:
         break;
     }
+    if (!msgString || !statString) {
+      return true;
+    }
     var RequestParams = {
       to_name: formVals.user_name,
       user_email: formVals.user_email,
@@ -2727,11 +2782,13 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     // ////console.log("What is in this package b4 emails sent");
     // ////console.log(RequestParams);
 
-    var fianlRes = await sendEmail(
+    var fianlRes = await sendEmailOnce(
+      `order-status:${formVals.order_id}:${formVals.status}`,
       emailServiceId,
       emailNewOrderStatusTemplate,
       RequestParams,
       emailUserId,
+      TRANSACTIONAL_EMAIL_TTL_MS,
     )
       .then(function (res) {
         if (res) {
@@ -3296,11 +3353,13 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
     } //console.log("What is in this package b4 emails sent");
     //console.log(RequestParams);
 
-    var fianlRes = await sendEmail(
+    var fianlRes = await sendEmailOnce(
+      `prealert:${formVals.user_email}:${formVals.tracking_number}`,
       emailServiceId,
       emailNewPreAlertTemplate,
       RequestParams,
       emailUserId,
+      FORM_EMAIL_TTL_MS,
     )
       .then(function (res) {
         if (res) {
@@ -3770,6 +3829,9 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
       });
 
       if (needsProfile) {
+        if (provisioningUids.has(user.uid)) {
+          return;
+        }
         const payload = {
           ...latest,
           userInfo: { ...userInfo },

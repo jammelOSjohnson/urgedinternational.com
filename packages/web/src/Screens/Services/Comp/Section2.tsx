@@ -291,6 +291,7 @@ export const Section2: React.FC = function Section2() {
 
   var [error, setError] = useState("");
   var [success, setSuccess] = useState("");
+  var [loading, setLoading] = useState(false);
 
   const [value2, setValue] = React.useState(0);
   const [step1, setStep1] = useState(true);
@@ -333,57 +334,73 @@ export const Section2: React.FC = function Section2() {
 
   var handleSubmit = async function handleSubmit(event) {
     event.preventDefault();
+    if (loading) return;
     //prevents default form refresh
     ////console.log("I am inside fuction");
     try {
       setSuccess("");
       setError("");
-      values.fullname === ""
-        ? setError("Please enter your Full Name")
-        : values.businessname === ""
-          ? setError("Please enter your Business Name")
-          : // eslint-disable-next-line no-useless-escape
-            values.businessemail === "" ||
-              !/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/.test(
-                values.businessemail,
-              )
-            ? setError("Please enter a valid Email")
-            : values.contact === ""
-              ? setError("Please enter a valid Subject")
-              : values.role === "Select Role"
-                ? setError("Please select a role")
-                : await sendMerchantFormEmail(
-                    values.fullname,
-                    values.businessemail,
-                    values.businessname,
-                    values.contact,
-                    values.role,
-                  ).then(async function (res1) {
-                    if (res1 != null) {
-                      ////console.log("About to navigate to dashboard.");
-                      ////console.log(userRolef);
-                      setSuccess("Thank you, we will respond shortly.");
-                      setValues({
-                        ...values,
-                        fullname: "",
-                        businessname: "",
-                        businessemail: "",
-                        contact: "",
-                        role: "Select Role",
-                      });
-                      setTimeout(() => {
-                        setSuccess("");
-                      }, 6000);
-                    } else {
-                      setError(
-                        "Unable to leave a message at this time. Please try again later.",
-                      );
-                    }
-                  });
+      if (values.fullname === "") {
+        setError("Please enter your Full Name");
+        return;
+      }
+      if (values.businessname === "") {
+        setError("Please enter your Business Name");
+        return;
+      }
+      // eslint-disable-next-line no-useless-escape
+      if (
+        values.businessemail === "" ||
+        !/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/.test(
+          values.businessemail,
+        )
+      ) {
+        setError("Please enter a valid Email");
+        return;
+      }
+      if (values.contact === "") {
+        setError("Please enter a valid Subject");
+        return;
+      }
+      if (values.role === "Select Role") {
+        setError("Please select a role");
+        return;
+      }
+      setLoading(true);
+      try {
+        const res1 = await sendMerchantFormEmail(
+          values.fullname,
+          values.businessemail,
+          values.businessname,
+          values.contact,
+          values.role,
+        );
+        if (res1 != null) {
+          setSuccess("Thank you, we will respond shortly.");
+          setValues({
+            ...values,
+            fullname: "",
+            businessname: "",
+            businessemail: "",
+            contact: "",
+            role: "Select Role",
+          });
+          setTimeout(() => {
+            setSuccess("");
+          }, 6000);
+        } else {
+          setError(
+            "Unable to leave a message at this time. Please try again later.",
+          );
+        }
+      } finally {
+        setLoading(false);
+      }
     } catch {
       setError(
         "Unable to leave a message at this time. Please try again later.",
       );
+      setLoading(false);
     }
   };
 
@@ -865,8 +882,9 @@ export const Section2: React.FC = function Section2() {
                             fullWidth
                             variant="outlined"
                             className={classes.doneBtn}
+                            disabled={loading}
                           >
-                            Done
+                            {loading ? "Sending..." : "Done"}
                           </Button>
                         </form>
                       </Grid>
@@ -1347,8 +1365,9 @@ export const Section2: React.FC = function Section2() {
                             fullWidth
                             variant="outlined"
                             className={classes.doneBtn}
+                            disabled={loading}
                           >
-                            Done
+                            {loading ? "Sending..." : "Done"}
                           </Button>
                         </form>
                       </Grid>
