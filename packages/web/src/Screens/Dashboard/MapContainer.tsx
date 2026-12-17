@@ -158,11 +158,20 @@ class MapContainer extends Component<MyProps> {
     errorMessage: "Sorry we do not offer our service in your area as yet.",
   };
 
-  profileAddress = () =>
-    buildGeocodeAddress(
-      this.props.userInfo?.addressLine1,
-      this.props.userInfo?.addressLine2,
+  profileAddress = () => {
+    const line1 = (this.props.userInfo?.addressLine1 ?? "").trim();
+    if (!line1) return "";
+    return buildGeocodeAddress(line1, this.props.userInfo?.addressLine2);
+  };
+
+  hasCompleteProfile = () => {
+    const { userInfo } = this.props;
+    return !!(
+      userInfo?.addressLine1?.trim() &&
+      userInfo?.contactNumber?.trim() &&
+      userInfo?.fullName?.trim()
     );
+  };
 
   /** Geocode an address at most once, or reuse the session result. */
   applyCachedOrGeocode = (address: string) => {
@@ -211,12 +220,15 @@ class MapContainer extends Component<MyProps> {
 
     if (contains) {
       writeGpsResult(true);
+      if (!this.hasCompleteProfile()) {
+        this.openLocationModal();
+      }
       return;
     }
 
     writeGpsResult(false);
     const address = this.profileAddress();
-    if (!address) {
+    if (!address || !this.hasCompleteProfile()) {
       this.openLocationModal();
       return;
     }
@@ -291,10 +303,7 @@ class MapContainer extends Component<MyProps> {
       }
       const geocoder = new window.google.maps.Geocoder();
       geocoder.geocode({ address: Address }, (results, status) => {
-        if (
-          status === window.google.maps.GeocoderStatus.OK &&
-          results?.[0]
-        ) {
+        if (status === window.google.maps.GeocoderStatus.OK && results?.[0]) {
           const lat = results[0].geometry.location.lat();
           const lng = results[0].geometry.location.lng();
           this.checkWithAddyFence(this.state.coords, lat, lng, Address);
@@ -350,11 +359,9 @@ class MapContainer extends Component<MyProps> {
       return;
     }
 
-    const hasCompleteProfile =
-      userInfo.addressLine1 && userInfo.addressLine1.trim() !== "" &&
-      userInfo.contactNumber && userInfo.contactNumber.trim() !== "";
+    const complete = this.hasCompleteProfile();
 
-    if (hasCompleteProfile) {
+    if (complete) {
       this.applyCachedOrGeocode(this.profileAddress());
     } else if (
       this.state.compCoords.lat === null &&
@@ -367,37 +374,46 @@ class MapContainer extends Component<MyProps> {
 
   componentDidUpdate(
     prevProps: Readonly<MyProps>,
-    prevState: Readonly<{ compCoords: { lat: number | null; lng: number | null } }>,
+    prevState: Readonly<{
+      compCoords: { lat: number | null; lng: number | null };
+    }>,
   ): void {
     const { userInfo } = this.props;
-    const hasCompleteProfile =
-      userInfo.addressLine1 && userInfo.addressLine1.trim() !== "" &&
-      userInfo.contactNumber && userInfo.contactNumber.trim() !== "";
+    const complete = this.hasCompleteProfile();
 
     const address = this.profileAddress();
-    const prevAddress = buildGeocodeAddress(
-      prevProps.userInfo?.addressLine1,
-      prevProps.userInfo?.addressLine2,
-    );
+    const prevLine1 = (prevProps.userInfo?.addressLine1 ?? "").trim();
+    const prevAddress = prevLine1
+      ? buildGeocodeAddress(prevLine1, prevProps.userInfo?.addressLine2)
+      : "";
 
     // Detect when userInfo just loaded (_id transitions from empty to populated)
     const userInfoJustLoaded =
       (!prevProps.userInfo._id || prevProps.userInfo._id === "") &&
-      userInfo._id && userInfo._id !== "";
+      userInfo._id &&
+      userInfo._id !== "";
     const addressChanged = address !== prevAddress;
+    const profileBecameIncomplete =
+      !complete &&
+      !!(
+        prevProps.userInfo?.addressLine1?.trim() &&
+        prevProps.userInfo?.contactNumber?.trim() &&
+        prevProps.userInfo?.fullName?.trim()
+      );
 
-    if (userInfoJustLoaded || addressChanged) {
-      if (hasCompleteProfile) {
+    if (userInfoJustLoaded || addressChanged || profileBecameIncomplete) {
+      if (complete) {
         this.applyCachedOrGeocode(address);
       } else if (
-        userInfoJustLoaded &&
         this.state.compCoords.lat === null &&
         this.state.compCoords.lng === null &&
         !this.state.open2
       ) {
         this.getLocation();
+      } else if (!complete && !this.state.open2) {
+        this.openLocationModal();
       }
-      if (userInfoJustLoaded || hasCompleteProfile) return;
+      if (userInfoJustLoaded || complete) return;
     }
 
     const lat = this.state.compCoords.lat;
@@ -410,7 +426,7 @@ class MapContainer extends Component<MyProps> {
       (lat !== prevState.compCoords?.lat || lng !== prevState.compCoords?.lng);
 
     if (
-      !hasCompleteProfile &&
+      !complete &&
       coordsJustSet &&
       userInfo.email !== "" &&
       userInfo.email !== undefined

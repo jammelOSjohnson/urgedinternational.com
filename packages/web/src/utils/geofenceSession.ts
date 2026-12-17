@@ -31,6 +31,7 @@ function readSession(): GeofenceSession {
     return {
       byAddress: parsed.byAddress ?? {},
       gpsInside: parsed.gpsInside,
+      gpsChecked: parsed.gpsChecked,
     };
   } catch {
     return { byAddress: {} };
@@ -42,6 +43,16 @@ function writeSession(next: GeofenceSession) {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Private mode or quota — in-memory guards still prevent loops.
+  }
+}
+
+/** Wipe address/GPS cache so the next check uses current profile data. */
+export function clearGeofenceSession() {
+  inFlight.clear();
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Private mode — in-memory clear is enough.
   }
 }
 

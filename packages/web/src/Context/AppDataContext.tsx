@@ -65,12 +65,42 @@ import {
 } from "../GraphQL/Queries";
 import { useMutation, useLazyQuery, useApolloClient } from "@apollo/client";
 import { sendEmailOnce } from "../email.js";
+import { clearGeofenceSession } from "../utils/geofenceSession";
 import moment from "moment-timezone";
 
 //import serverPI from '../Apis/serverPI';
 
 /** Prevents concurrent signup provision (auth listener + Register) for the same uid. */
 const provisioningUids = new Set<string>();
+
+/**
+ * Name typed on the email/password Register form, keyed by lowercase email.
+ * Set before Firebase create so onAuthStateChanged provisioning can read it
+ * before Register's fetchUserInfoForSignUp runs.
+ */
+const pendingEmailSignupNames = new Map<string, string>();
+
+function resolveSignupFullName(
+  userInfo?: { fullName?: string; email?: string },
+  currentUser?: { email?: string | null; displayName?: string | null },
+): string {
+  const fromInfo = (userInfo?.fullName ?? "").trim();
+  if (fromInfo) return fromInfo.toLowerCase();
+
+  const email = (userInfo?.email || currentUser?.email || "")
+    .trim()
+    .toLowerCase();
+  if (email && pendingEmailSignupNames.has(email)) {
+    const pending = (pendingEmailSignupNames.get(email) ?? "").trim();
+    pendingEmailSignupNames.delete(email);
+    if (pending) return pending.toLowerCase();
+  }
+
+  const fromDisplay = (currentUser?.displayName ?? "").trim();
+  if (fromDisplay) return fromDisplay.toLowerCase();
+
+  return "";
+}
 
 const FORM_EMAIL_TTL_MS = 30 * 1000;
 const TRANSACTIONAL_EMAIL_TTL_MS = 10 * 60 * 1000;
@@ -503,11 +533,13 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
   //sign up user
   var signup = function signup(currentstate, payload) {
     //retuns a promise
+    const email = (currentstate.email ?? "").trim();
+    const fullName = (currentstate.fullname ?? "").trim();
+    if (email && fullName) {
+      pendingEmailSignupNames.set(email.toLowerCase(), fullName);
+    }
     var result = auth
-      .createUserWithEmailAndPassword(
-        currentstate.email.trim(),
-        currentstate.password.trim(),
-      )
+      .createUserWithEmailAndPassword(email, currentstate.password.trim())
       .then(async function (result) {
         // This gives you a Google Access Token. You can use it to access the Google API.
         //var token = result.credential.accessToken;
@@ -519,13 +551,14 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
           loading: false,
           userInfo: {
             ...userInfo,
-            fullName: currentstate.fullname,
-            email: currentstate.email,
+            fullName,
+            email,
           },
         };
         return payloadf;
       })
       .catch(function (error) {
+        if (email) pendingEmailSignupNames.delete(email.toLowerCase());
         // Handle Errors here.
         //var errorCode = error.code;
         //////console.log(error.code);
@@ -859,17 +892,15 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
             // console.log("No such user!");
             // console.log("creating new user");
             // console.log("contact number is: " + currentState.contact);
+            const resolvedName = resolveSignupFullName(
+              payload.userInfo,
+              payload.currentUser,
+            );
             var user2 = {
               _id: "",
               Id: uid,
-              FirstName:
-                payload.userInfo.fullName !== null
-                  ? payload.userInfo.fullName.toLowerCase()
-                  : "",
-              LastName:
-                payload.userInfo.fullName !== null
-                  ? payload.userInfo.fullName.toLowerCase()
-                  : "",
+              FirstName: resolvedName,
+              LastName: "",
               Email:
                 payload.userInfo.email !== null ? payload.userInfo.email : "",
               AddressLine1: "",
@@ -971,6 +1002,14 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
       // console.log(userRef);
     } finally {
       provisioningUids.delete(uid);
+      const emailKey = (
+        payload?.userInfo?.email ||
+        payload?.currentUser?.email ||
+        ""
+      )
+        .trim()
+        .toLowerCase();
+      if (emailKey) pendingEmailSignupNames.delete(emailKey);
     }
   };
 
@@ -1385,16 +1424,14 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
         // console.log("No such user!")
         // console.log(userFetch);
         // console.log("creating new user");
+        const resolvedName = resolveSignupFullName(
+          payloadf.userInfo,
+          payloadf.currentUser,
+        );
         var user2 = {
           Id: uid,
-          FirstName:
-            payloadf.userInfo.fullName !== null
-              ? payloadf.userInfo.fullName.toLowerCase()
-              : "",
-          LastName:
-            payloadf.userInfo.fullName !== null
-              ? payloadf.userInfo.fullName.toLowerCase()
-              : "",
+          FirstName: resolvedName,
+          LastName: "",
           Email:
             payloadf.currentUser.email !== null
               ? payloadf.currentUser.email
@@ -1497,6 +1534,14 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
       }
     } finally {
       provisioningUids.delete(uid);
+      const emailKey = (
+        payloadf?.userInfo?.email ||
+        payloadf?.currentUser?.email ||
+        ""
+      )
+        .trim()
+        .toLowerCase();
+      if (emailKey) pendingEmailSignupNames.delete(emailKey);
     }
   };
 
@@ -3637,15 +3682,24 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
 
   var UpdateUserInfo = async function UpdateUserInfo(payload, user) {
     if (user !== null && user !== undefined) {
+      const addressLine1 = (user.AddressLine1 ?? "").trim();
+      const hasAddress = addressLine1 !== "";
       let newUser = {
         FirstName: user.FullName,
         LastName: "",
         Email: user.Email,
-        AddressLine1: user.AddressLine1,
-        AddressLine2:
-          user.AddressLine2 !== "" ? user.AddressLine2 : "Maypen, Clarendon",
+        AddressLine1: addressLine1,
+        AddressLine2: hasAddress
+          ? user.AddressLine2 !== ""
+            ? user.AddressLine2
+            : "Maypen, Clarendon"
+          : "",
         ContactNumber: user.ContactNumber,
-        City: user.City !== "" ? user.City : "Maypen",
+        City: hasAddress
+          ? user.City !== ""
+            ? user.City
+            : "Maypen"
+          : "",
         _id: payload.userInfo._id,
       };
       return await updateUser({ variables: newUser }).then(
@@ -3656,12 +3710,13 @@ export default function AppDataProvider({ children }: { children: ReactNode }) {
             payload.userInfo = {
               fullName: user.FullName,
               email: user.Email,
-              addressLine1: user.AddressLine1,
+              addressLine1: newUser.AddressLine1,
               addressLine2: newUser.AddressLine2,
               contactNumber: user.ContactNumber,
               city: newUser.City,
               _id: payload.userInfo._id,
             };
+            clearGeofenceSession();
             dispatch({ type: "fetch_userinfo", payload: payload });
             return true;
           } else {

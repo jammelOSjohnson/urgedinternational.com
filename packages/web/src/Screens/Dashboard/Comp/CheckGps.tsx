@@ -293,18 +293,29 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
       setSuccess("");
       setError("");
       setLoading2(true);
-      if (values.AddressLine1 === "") {
+      const needsName = !(userInfo?.fullName ?? "").trim();
+      const submitName = (values.FullName || userInfo?.fullName || "").trim();
+      if (needsName && submitName === "") {
+        setError("Please enter your full name");
+        setLoading2(false);
+      } else if ((values.AddressLine1 ?? "").trim() === "") {
         setError("Please enter delivery address");
         setLoading2(false);
-      } else if (values.ContactNumber === "") {
+      } else if ((values.ContactNumber ?? "").trim() === "") {
         setError("Please enter contact number");
         setLoading2(false);
       } else {
+        const nextValues = {
+          ...values,
+          FullName: submitName,
+          Email: values.Email || userInfo?.email || "",
+          AddressLine2: values.AddressLine2 || userInfo?.addressLine2 || "",
+          City: values.City || userInfo?.city || "",
+        };
+        setValues(nextValues);
         getCoords(
-          buildGeocodeAddress(
-            values.AddressLine1,
-            values.AddressLine2 || userInfo?.addressLine2,
-          ),
+          buildGeocodeAddress(nextValues.AddressLine1, nextValues.AddressLine2),
+          nextValues,
         );
         setLoading2(false);
       }
@@ -313,7 +324,7 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
     }
   };
 
-  var getCoords = function getCoords(Address) {
+  var getCoords = function getCoords(Address, submitValues?: State) {
     // @ts-ignore
     var geocoder = new google.maps.Geocoder();
 
@@ -326,7 +337,7 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
         var longitude =
           results !== null ? results[0].geometry.location.lng() : 0;
         // console.log(`${latitude},${longitude}`);
-        checkFence(coords, latitude, longitude, Address);
+        checkFence(coords, latitude, longitude, Address, submitValues);
       } else {
         console.log(status);
         setError("We can't deliver to this address.");
@@ -334,7 +345,13 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
     });
   };
 
-  var checkFence = async function checkFence(polygonCoords, lat, lng, address) {
+  var checkFence = async function checkFence(
+    polygonCoords,
+    lat,
+    lng,
+    address,
+    submitValues?: State,
+  ) {
     if (!gpsCheck.open3) {
       //console.log("here")
       var polygon = new window.google.maps.Polygon({
@@ -358,9 +375,14 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
         if (!gpsCheck.open3) {
           setgpsCheck({ ...gpsCheck, open3: true });
         }
-        //console.log(userInfo);
-        //console.log(values);
-        await UpdateUserInfo(value, values)
+        const payloadValues = submitValues ?? {
+          ...values,
+          FullName: (values.FullName || userInfo?.fullName || "").trim(),
+          Email: values.Email || userInfo?.email || "",
+          AddressLine2: values.AddressLine2 || userInfo?.addressLine2 || "",
+          City: values.City || userInfo?.city || "",
+        };
+        await UpdateUserInfo(value, payloadValues)
           .then(async function (res1) {
             if (res1) {
               setSuccess("We can deliver to this address.");
@@ -423,17 +445,44 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
     targetLocation !== undefined &&
     generalLocation === "Clarendon";
   const gpsChecked = !addressKey && readGpsChecked();
+  // Incomplete profiles must re-run the check / show the modal — ignore stale skip cache
   const skipMap =
-    cachedAddress === true ||
-    (cachedAddress === false && mapsReady) ||
-    (gpsChecked && (readGpsInside() || mapsReady));
+    !profileIncomplete &&
+    (cachedAddress === true ||
+      (cachedAddress === false && mapsReady) ||
+      (gpsChecked && (readGpsInside() || mapsReady)));
 
   useEffect(() => {
+    if (!userInfo?._id) return;
+    if (profileIncomplete) {
+      setgpsCheck((prev) => (prev.open2 ? prev : { ...prev, open2: true }));
+      setValues((prev) => ({
+        ...prev,
+        FullName: prev.FullName || userInfo.fullName || "",
+        Email: prev.Email || userInfo.email || "",
+        ContactNumber: prev.ContactNumber || userInfo.contactNumber || "",
+        AddressLine1: prev.AddressLine1 || userInfo.addressLine1 || "",
+        AddressLine2: prev.AddressLine2 || userInfo.addressLine2 || "",
+        City: prev.City || userInfo.city || "",
+      }));
+      return;
+    }
     const addressOutside = cachedAddress === false;
     const gpsOutside = gpsChecked && !readGpsInside();
     if (!addressOutside && !gpsOutside) return;
     setgpsCheck((prev) => (prev.open2 ? prev : { ...prev, open2: true }));
-  }, [cachedAddress, gpsChecked]);
+  }, [
+    userInfo?._id,
+    profileIncomplete,
+    cachedAddress,
+    gpsChecked,
+    userInfo?.fullName,
+    userInfo?.email,
+    userInfo?.contactNumber,
+    userInfo?.addressLine1,
+    userInfo?.addressLine2,
+    userInfo?.city,
+  ]);
 
   return (
     <>
@@ -505,6 +554,20 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
                         operate in your area.
                       </Typography>
                     </Grid>
+                    {!hasFullName && (
+                      <Grid item xs={12}>
+                        <TextField
+                          id="gps-fullname"
+                          label="Enter Full Name"
+                          value={values.FullName}
+                          onChange={handleChange4("FullName")}
+                          variant="outlined"
+                          placeholder="Eg. Jane Doe"
+                          helperText="Eg. Jane Doe"
+                          fullWidth
+                        />
+                      </Grid>
+                    )}
                     <Grid item xs={12}>
                       <TextField
                         id="outlined-multiline-static1"
