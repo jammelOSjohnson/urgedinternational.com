@@ -2,14 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useHistory } from "react-router-dom";
 import { useAppData } from "../../Context/AppDataContext";
 import { Spinner } from "../../Components/spinner";
-import { Container, Grid, Theme, Typography, Alert, Box } from "@mui/material";
-import { createStyles, makeStyles } from "@mui/styles";
-import { ShoppingCartItems } from "./Comp/ShoppingCartItems";
-import DashboardFooter from "./Comp/DashboardFooter";
-import { HeaderRight } from "./Comp/HeaderRight";
-import { LiveChatWidget } from "@livechat/widget-react";
-const HeaderLeft = React.lazy(() => import("./Comp/HeaderLeft"));
-const Sidebar = React.lazy(() => import("./Comp/Sidebar"));
+import { Typography, Alert, Box, Button, Stack } from "@mui/material";
 
 interface State {
   Street: string;
@@ -42,22 +35,8 @@ interface PaymentSession {
   selectedRestaurant?: number;
 }
 
-const useStyles = makeStyles((theme: Theme) =>
-  createStyles({
-    gridRoot: {
-      padding: "0px",
-    },
-    main: {
-      padding: 0,
-      backgroundImage: "url(Images/FoodPortalBackground.png)",
-      height: "100vh",
-    },
-  }),
-);
-
 export const PaymentProcessScreen: React.FC = function PaymentProcessScreen() {
   const { id } = useParams<{ id: string }>();
-  const classes = useStyles();
   const [billingID, setBillingID] = useState<string | undefined>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -97,20 +76,20 @@ export const PaymentProcessScreen: React.FC = function PaymentProcessScreen() {
   const [restoredRestaurantIndex, setRestoredRestaurantIndex] = useState(0);
 
   useEffect(() => {
-    if (id === "Fail") {
+    const isFail = id === "Fail";
+    if (isFail) {
       setBillingID("Fail");
-      return;
-    }
-
-    if (id) {
+    } else if (id) {
       setBillingID(id);
     }
 
     const retrievedObject = localStorage.getItem("paymentObject");
     if (!retrievedObject) {
-      setError(
-        "Your checkout session was not found. Payment was received — please contact support with your billing reference.",
-      );
+      if (!isFail) {
+        setError(
+          "Your checkout session was not found. Payment was received — please contact support with your billing reference.",
+        );
+      }
       setSessionReady(true);
       return;
     }
@@ -144,9 +123,11 @@ export const PaymentProcessScreen: React.FC = function PaymentProcessScreen() {
       setSessionReady(true);
     } catch (parseError) {
       console.error("Failed to restore payment session", parseError);
-      setError(
-        "Unable to restore your order details after payment. Please contact support.",
-      );
+      if (!isFail) {
+        setError(
+          "Unable to restore your order details after payment. Please contact support.",
+        );
+      }
       setSessionReady(true);
     }
   }, [id, reinitstate]);
@@ -300,49 +281,35 @@ export const PaymentProcessScreen: React.FC = function PaymentProcessScreen() {
   ]);
 
   if (billingID === "Fail") {
+    if (!sessionReady) {
+      return <Spinner />;
+    }
     return (
-      <>
-        <Sidebar>
-          <Container maxWidth="xl">
-            <Grid
-              container
-              direction="row"
-              spacing={0}
-              className={classes.gridRoot}
-              alignItems="center"
-            >
-              <Grid
-                container
-                direction="row"
-                spacing={1}
-                className={classes.main}
-              >
-                <Grid item xs={8} style={{ marginBottom: "1%", marginTop: "1%" }}>
-                  <HeaderLeft />
-                </Grid>
-                <Grid item xs={4} style={{ marginBottom: "1%", marginTop: "1%" }}>
-                  <HeaderRight />
-                </Grid>
-                <Grid item xs={12}>
-                  <ShoppingCartItems Fail={true} />
-                </Grid>
-                <Grid item xs={12}>
-                  <DashboardFooter />
-                </Grid>
-              </Grid>
-            </Grid>
-          </Container>
-        </Sidebar>
-        {import.meta.env.MODE !== "development" ? (
-          <LiveChatWidget
-            license={
-              import.meta.env.REACT_APP_LIVECHAT_LICENSE !== undefined
-                ? import.meta.env.REACT_APP_LIVECHAT_LICENSE
-                : ""
-            }
-          />
-        ) : null}
-      </>
+      <Box sx={{ p: 4, maxWidth: 720, margin: "0 auto" }}>
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Payment was cancelled or could not be completed.
+        </Alert>
+        <Typography variant="body1" sx={{ mb: 3 }}>
+          Your cart has been saved. You can return to checkout and try again
+          whenever you are ready.
+        </Typography>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={() => history.push("/ShoppingCart")}
+          >
+            Back to cart
+          </Button>
+          <Button
+            variant="outlined"
+            color="primary"
+            onClick={() => history.push("/Restaurants")}
+          >
+            Browse restaurants
+          </Button>
+        </Stack>
+      </Box>
     );
   }
 
