@@ -11,6 +11,12 @@ import {
   writeAddressResult,
 } from "../../../utils/geofenceSession";
 import {
+  buildDeliveryAddressKey,
+  canDismissLocationModal,
+  hasNonEmpty,
+  isProfileIncomplete,
+} from "../../../utils/profileCompleteness";
+import {
   Button,
   Fade,
   FormControl,
@@ -388,7 +394,8 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
               setSuccess("We can deliver to this address.");
               setTimeout(() => {
                 setSuccess("");
-                handleClose();
+                // Force close: submit just saved required fields; userInfo closure may still be stale.
+                handleClose(true);
               }, 3000);
             } else {
               setError("Unable to update address at this time.");
@@ -404,9 +411,16 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
     }
   };
 
-  const handleClose = () => {
+  const hasFullName = hasNonEmpty(userInfo?.fullName);
+  const profileIncomplete = isProfileIncomplete(userInfo);
+  const mayDismissModal = canDismissLocationModal(userInfo);
+
+  const handleClose = (force = false) => {
     if (setLoading !== "none" && setLoading !== undefined) {
       setLoading(false);
+    }
+    if (!force && !canDismissLocationModal(userInfo)) {
+      return;
     }
     setgpsCheck({ ...gpsCheck, open2: false });
   };
@@ -433,10 +447,7 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
       //console.log(values);
     };
 
-  const addressKey = buildGeocodeAddress(
-    userInfo?.addressLine1,
-    userInfo?.addressLine2,
-  );
+  const addressKey = buildDeliveryAddressKey(userInfo);
   const cachedAddress = addressKey ? readAddressResult(addressKey) : undefined;
   const mapsReady =
     typeof window !== "undefined" && !!window.google?.maps?.Geocoder;
@@ -509,7 +520,16 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
         aria-describedby="transition-modal-description"
         className={classes.modal}
         open={gpsCheck.open2}
-        onClose={handleClose}
+        onClose={(_e, reason) => {
+          if (
+            !mayDismissModal &&
+            (reason === "backdropClick" || reason === "escapeKeyDown")
+          ) {
+            return;
+          }
+          handleClose();
+        }}
+        disableEscapeKeyDown={!mayDismissModal}
         closeAfterTransition
         BackdropComponent={Backdrop}
         BackdropProps={{
@@ -524,13 +544,15 @@ export const CheckGps: React.FC<Props> = function CheckGps({ setLoading }) {
             >
               TYPE YOUR LOCATION
             </h3>
-            <Link
-              to={referralPath}
-              className={classes.cartIcon}
-              onClick={handleClose}
-            >
-              <img src="Images/CartCloseIcon.png" alt="closemodal" />
-            </Link>
+            {mayDismissModal && (
+              <Link
+                to={referralPath}
+                className={classes.cartIcon}
+                onClick={() => handleClose()}
+              >
+                <img src="Images/CartCloseIcon.png" alt="closemodal" />
+              </Link>
+            )}
             <br />
             <Grid
               container
